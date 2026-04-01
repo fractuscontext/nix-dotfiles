@@ -1,44 +1,85 @@
 # ❄️ nix-dotfiles / fractuscontext
 
-A single-user `nix-darwin` + `home-manager` flake for my NixOS/nix-darwin setup.
+Single-user `nix-darwin` + `home-manager` flake for macOS, plus standalone Home Manager for Asahi Linux.
+
+## Usage
+
+This README is also the justfile: `just` reads only the ` ```just ` blocks below and ignores the rest.
+
+```sh
+just -f README.md            # list recipes
+just -f README.md darwin     # macOS: rebuild system
+just -f README.md home       # Linux: rebuild home
+```
+
+First time on a new machine (no Nix, so no `just` yet):
+
+```sh
+./run-determinate.sh                          # install Nix (Determinate) if missing
+nix run nixpkgs#just -- -f README.md darwin   # or: home
+```
+
+### Recipes
+
+`darwin` and `home` build for this machine by default. Pass a name to build another one.
+
+```just
+nix  := "nix --extra-experimental-features 'nix-command flakes'"
+host := replace_regex(env("HOST", `uname -n`), '\.local$', '') # macOS sometimes adds .local
+user := env("USER", `whoami`)
+
+# Running with no recipe lists them
+[private]
+default:
+    @{{ just_executable() }} --justfile {{ justfile() }} --list
+```
+
+#### `darwin`: rebuild macOS
+
+`just -f README.md darwin` or `just -f README.md darwin CONSUMERISM`
+
+```just
+# macOS: rebuild the system with nix-darwin
+darwin target=host:
+    sudo {{ nix }} run nix-darwin#darwin-rebuild -- switch --flake ".#{{ target }}"
+    @echo "Next: 'spctl --master-disable' if needed"
+```
+
+#### `home`: rebuild Linux
+
+`just -f README.md home` or `just -f README.md home haruka@asahi`
+
+```just
+# Linux: rebuild home with standalone Home Manager
+home target=(user + "@" + host):
+    {{ nix }} run '.#homeConfigurations."{{ target }}".activationPackage'
+```
 
 ## Structure
 
-```
+```text
 .
-├── flake.nix              # Main flake (inputs + darwin config)
-├── rebuild-darwin.sh      # Auto-bootstrap & rebuild script
-└── configs/
-    ├── darwin.nix         # System-level macOS config
-    └── home.nix           # Home Manager (packages, dotfiles, programs)
+├── README.md                     # Docs + justfile
+├── run-determinate.sh            # Bootstrap Nix installer
+├── flake.nix                     # Inputs, hosts, formatter
+├── profiles-darwin/              # Macs: nix-darwin system config only
+│   ├── _functions/               #   functions only: mkHostname, mkPrimaryUser, mkLinuxBuilder
+│   └── CONSUMERISM/              #   daily-driver MacBook
+│       ├── darwin.nix            #     calls the functions; nix settings, macOS tweaks, /etc/hosts blocklist
+│       └── hosts-blocklist       #     blocked domains for /etc/hosts
+├── profiles-hm/                  # All Home Manager config (macOS and Linux)
+│   ├── _functions/               #   functions only: mkGnomeDock, mkGnomeHeaderBar, mkGnomeSuperAsCtrl, mkClaudePrompt
+│   ├── macbook-user/             #   every host: username, env vars, CLI tools, fonts, git, ssh, shells
+│   │   ├── zsh.nix               #     zsh, and the commands from shell-plugins/
+│   │   ├── darwin.nix            #     macOS only: GUI apps, Keychain, Finder defaults
+│   │   └── linux.nix             #     Linux only: GNOME desktop, calls the functions in _functions
+│   └── guest-dev/                #   placeholder, not imported yet
+└── shell-plugins/                # One .nix per custom command, with its pinned dependencies
 ```
 
-## 🛠️ Usage
+## Adding a machine
 
-### Install Nix (if not installed) or Apply Configuration
-```sh
-./rebuild-darwin.sh # uses Determinate Systems installer btw
-```
-*Automatically detects hostname (`$HOST` or `apple-seeds`) and builds the flake.*
+- **macOS**: create `profiles-darwin/<NAME>/darwin.nix` (copy `CONSUMERISM` and change the name), then copy the `darwinConfigurations.CONSUMERISM` block in `flake.nix`.
+- **Linux**: copy the `homeConfigurations."${username}@asahi"` block in `flake.nix` and change the name.
 
-Targets `.#apple-seeds` by default. Override with `export HOST=other-machine` before running.
-
-## What
-### System (darwin.nix)
-- **System Tweaks**:
-  - Blocks Apple OCSP (telemetry).
-  - Enables Terminal Developer Mode.
-  - Mutes startup chime.
-
-### Home (home.nix)
-- **Mac App Util**: Properly links GUI apps to `/Applications/Nix Apps`.
-- **Packages**: LibreWolf, VSCodium, Ungoogled Chromium, Whisky, UTM, etc.
-- **Git**: SSH signing, main as default branch
-- **macOS defaults**: Finder list view, show hidden files, tap-to-click, battery %
-- **Zsh Config**: Powerlevel10k, syntax highlighting, and custom aliases.
-
-## NUR Overlay
-
-Uses [`fractuscontext/nix-nur`](https://github.com/fractuscontext/nix-nur) for custom macOS app packages (auto-updated DMGs).
-
-**License:** MIT, i mean, who cares 
+**License:** MIT, i mean, who cares

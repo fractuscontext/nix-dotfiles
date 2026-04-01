@@ -1,0 +1,11 @@
+# Apple telemetry & analytics
+127.0.0.1 xp.apple.com
+127.0.0.1 metrics.icloud.com
+127.0.0.1 notes-analytics.apple.com
+
+# App launch tracking (Gatekeeper OCSP)
+127.0.0.1 ocsp.apple.com
+127.0.0.1 ocsp2.apple.com
+
+# Major macOS upgrade nags
+127.0.0.1 gdmf.apple.com

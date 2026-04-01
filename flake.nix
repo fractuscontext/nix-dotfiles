@@ -1,8 +1,8 @@
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable/";
-    nixpkgs-stable-linux.url = "github:NixOS/nixpkgs/release-25.11";
-    nixpkgs-stable-darwin.url = "github:NixOS/nixpkgs/nixpkgs-25.11-darwin";
+    nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
+    nixpkgs-stable.url = "https://channels.nixos.org/nixpkgs-26.11/nixexprs.tar.zst";
+    nixpkgs-stable-darwin.url = "https://channels.nixos.org/nixpkgs-26.05-darwin/nixexprs.tar.zst";
 
     home-manager = {
       url = "github:nix-community/home-manager/master";
@@ -21,14 +21,19 @@
 
     mac-app-util = {
       url = "github:hraban/mac-app-util";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    xremap-flake = {
+      url = "github:xremap/nix-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
     {
-      self,
       nixpkgs,
-      nixpkgs-stable-linux,
+      nixpkgs-stable,
       nixpkgs-stable-darwin,
       home-manager,
       nix-darwin,
@@ -37,40 +42,52 @@
       ...
     }@inputs:
     let
-      username = "tsubasa";
-      hostname = "CONSUMERISM";
-      darwinSystem = "aarch64-darwin";
-      pkgs-unstable-linux = nixpkgs.legacyPackages.x86_64-linux;
-      pkgs-stable-linux = nixpkgs-stable-linux.legacyPackages.x86_64-linux;
-      pkgs-stable-darwin = nixpkgs-stable-darwin.legacyPackages.${darwinSystem};
-
-      pkgs-haruka-darwin = import nixpkgs {
-        system = darwinSystem;
-        overlays = [ haruka-nur.overlays.mac-apps ];
-      };
+      username = "haruka";
     in
     {
-      darwinConfigurations.${hostname} = nix-darwin.lib.darwinSystem {
-        system = darwinSystem;
-        specialArgs = { inherit inputs username hostname; };
+      # MacBook on macOS: nix-darwin, with Home Manager as a module
+      darwinConfigurations.CONSUMERISM = nix-darwin.lib.darwinSystem {
+        system = "aarch64-darwin";
+        specialArgs = { inherit username; };
         modules = [
           mac-app-util.darwinModules.default
           home-manager.darwinModules.home-manager
-          ./configs/darwin.nix
+          ./profiles-darwin/CONSUMERISM/darwin.nix
           {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-            home-manager.extraSpecialArgs = { inherit username pkgs-haruka-darwin pkgs-stable-darwin; };
-            home-manager.sharedModules = [ mac-app-util.homeManagerModules.default ];
-            home-manager.users.${username} = import ./configs/home.nix;
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              sharedModules = [ mac-app-util.homeManagerModules.default ];
+              users.${username} = ./profiles-hm/macbook-user;
+              extraSpecialArgs = {
+                inherit username;
+                pkgs-stable = import nixpkgs-stable-darwin {
+                  system = "aarch64-darwin";
+                  config.allowUnfree = true;
+                  overlays = [ haruka-nur.overlays.mac-apps ];
+                };
+              };
+            };
           }
         ];
       };
 
-      homeConfigurations.${username} = home-manager.lib.homeManagerConfiguration {
-        pkgs = pkgs-unstable-linux;
-        extraSpecialArgs = { inherit username pkgs-stable-linux; };
-        modules = [ ./configs/home.nix ];
+      # MacBook on Asahi Linux: standalone Home Manager
+      homeConfigurations."${username}@asahi" = home-manager.lib.homeManagerConfiguration {
+        pkgs = nixpkgs.legacyPackages.aarch64-linux;
+        extraSpecialArgs = {
+          inherit inputs username;
+          pkgs-stable = nixpkgs-stable.legacyPackages.aarch64-linux;
+        };
+        modules = [
+          ./profiles-hm/macbook-user
+          { home.homeDirectory = "/home/${username}"; } # nix-darwin sets this on the Mac
+        ];
       };
+
+      # `nix fmt`
+      formatter = nixpkgs.lib.genAttrs [ "aarch64-darwin" "aarch64-linux" ] (
+        system: nixpkgs.legacyPackages.${system}.nixfmt-tree
+      );
     };
 }
