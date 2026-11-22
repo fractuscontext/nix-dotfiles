@@ -1,7 +1,4 @@
-{
-  config,
-  ...
-}:
+{ config, ... }:
 
 let
   homeDirectory = config.home.homeDirectory;
@@ -9,9 +6,11 @@ in
 {
   programs.git = {
     enable = true;
+    lfs.enable = true;
     ignores = [
       "*.DS_Store"
       "*__pycache__/"
+      ".direnv/"
     ];
     signing = {
       format = "ssh";
@@ -19,6 +18,7 @@ in
     };
     settings = {
       init.defaultBranch = "main";
+
       user = {
         email = "106440141+fractuscontext@users.noreply.github.com";
         name = "fractuscontext";

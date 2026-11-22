@@ -1,34 +1,20 @@
+{ username, pkgs, ... }:
 {
-  username,
-  pkgs,
-  lib,
-  ...
-}:
-
-let
-  inherit (pkgs.stdenv) isDarwin isLinux;
-  homeDirectory =
-    if isDarwin then
-      "/Users/${username}"
-    else if isLinux then
-      "/home/${username}"
-    else
-      throw "wtf is this system";
-in
-{
-  imports = [
-    ./home/packages.nix
-    ./home/zsh.nix
-    ./home/git.nix
-  ];
+  # Every .nix file under ./home is imported automatically (see ./home/default.nix).
+  # Platform-specific modules guard themselves with lib.mkIf.
+  # Opt-in modules from ./modules are imported and enabled per host in flake.nix.
+  imports = [ ./home ];
 
   home = {
     stateVersion = "24.11";
-    inherit username homeDirectory;
+    inherit username;
+    homeDirectory =
+      if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
 
     sessionVariables = {
       PYTHONDONTWRITEBYTECODE = "1";
       PYTHON_HISTORY = "/dev/null";
+      LESSHISTFILE = "-"; # no ~/.lesshst
     };
 
     file = {
@@ -38,57 +24,4 @@ in
   };
 
   fonts.fontconfig.enable = true;
-
-  programs.direnv = {
-    enable = true;
-    enableZshIntegration = true;
-    nix-direnv.enable = true;
-  };
-
-  programs.bash = {
-    enable = true;
-    bashrcExtra = "unset HISTFILE";
-  };
-
-  targets.darwin.defaults = lib.mkIf isDarwin {
-    NSGlobalDomain = {
-      AppleShowAllExtensions = true;
-      "com.apple.mouse.tapBehavior" = 1;
-    };
-    "com.apple.desktopservices" = {
-      DSDontWriteNetworkStores = true;
-      DSDontWriteUSBStores = true;
-    };
-    "com.apple.finder" = {
-      _FXSortFoldersFirst = true;
-      FXPreferredViewStyle = "Nlsv";
-      AppleShowAllFiles = true;
-      QuitMenuItem = true;
-      FXEnableExtensionChangeWarning = false;
-      ShowPathbar = true;
-    };
-    "com.apple.controlcenter" = {
-      BatteryShowPercentage = true;
-    };
-  };
-
-  # --- Linux (GNOME) Specific Settings ---
-  dconf.settings = lib.mkIf isLinux {
-    "org/gnome/desktop/peripherals/touchpad" = {
-      "natural-scroll" = false;
-      "tap-to-click" = true;
-    };
-    "org/gnome/desktop/interface" = {
-      enable-hot-corners = false;
-      show-battery-percentage = true;
-    };
-    "org/gnome/nautilus/preferences" = {
-      default-folder-viewer = "list-view";
-    };
-    "org/gnome/mutter" = {
-      edge-tiling = true;
-      experimental-features = [ "scale-monitor-framebuffer" ];
-    };
-  };
-
 }
